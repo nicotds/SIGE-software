@@ -67,6 +67,11 @@ export default class InventarioService {
     const productoActualizado = Producto.getById(this.db, idProducto);
     const producto = new Producto(productoActualizado);
 
+    let alertaAtendida = null;
+    if (producto.stock_actual > producto.stock_minimo) {
+      alertaAtendida = this._atenderAlertasPendientes(producto);
+    }
+
     // Evaluar punto de reposición (bloque alt del diagrama de secuencia)
     let alertaGenerada = null;
     if (producto.evaluarPuntoReposicion()) {
@@ -82,7 +87,8 @@ export default class InventarioService {
         stock_nuevo: entrada.stock_nuevo
       },
       producto: productoActualizado,
-      alerta: alertaGenerada
+      alerta: alertaGenerada,
+      alerta_atendida: alertaAtendida
     };
   }
 
@@ -149,5 +155,32 @@ export default class InventarioService {
     Producto.notifyObservers(evento, this.db);
 
     return evento;
+  }
+
+  /**
+   * Marca como ATENDIDA cualquier alerta pendiente del producto cuando el stock
+   * ya se recuperó por encima del mínimo.
+   */
+  _atenderAlertasPendientes(producto) {
+    const pendientes = this.db.prepare(`
+      SELECT id_alerta
+      FROM alertas_reposicion
+      WHERE id_producto = ? AND estado = 'PENDIENTE'
+    `).all(producto.id_producto);
+
+    if (pendientes.length === 0) {
+      return null;
+    }
+
+    this.db.prepare(`
+      UPDATE alertas_reposicion
+      SET estado = 'ATENDIDA'
+      WHERE id_producto = ? AND estado = 'PENDIENTE'
+    `).run(producto.id_producto);
+
+    return {
+      id_producto: producto.id_producto,
+      alertas_atendidas: pendientes.length
+    };
   }
 }

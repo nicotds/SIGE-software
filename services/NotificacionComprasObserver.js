@@ -22,6 +22,17 @@ export default class NotificacionComprasObserver {
   notify(evento, db) {
     console.log(`🔔 [Observer] Quiebre de stock detectado: Producto ${evento.codigo} — Stock: ${evento.stock_actual} (mín: ${evento.stock_minimo})`);
 
+    const alertaPendiente = db.prepare(`
+      SELECT COUNT(*) AS total
+      FROM alertas_reposicion
+      WHERE id_producto = ? AND estado = 'PENDIENTE'
+    `).get(evento.id_producto).total;
+
+    if (alertaPendiente > 0) {
+      console.log(`ℹ️ [Observer] Ya existe una alerta pendiente para ${evento.codigo}. No se crea una nueva.`);
+      return;
+    }
+
     // 1. Insertar alerta de reposición (tabla alertas_reposicion)
     db.prepare(`
       INSERT INTO alertas_reposicion (id_producto, stock_detectado, estado)
